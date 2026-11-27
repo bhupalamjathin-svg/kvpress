@@ -9,7 +9,7 @@ from torch.nn import functional as F
 from transformers.models.llama.modeling_llama import repeat_kv
 
 from kvpress.presses.scorer_press import ScorerPress
-from kvpress.utils import get_prerope_query_states
+from kvpress.utils import get_prerope_query_states, get_rotary_cos_sin
 
 
 @dataclass
@@ -115,7 +115,7 @@ class CapPress(ScorerPress):
         head_dim = module.head_dim
         dummy = torch.zeros((1, 1, head_dim), device=device, dtype=dtype)
 
-        cos, sin = module.rotary_emb(dummy, position_ids)
+        cos, sin = get_rotary_cos_sin(module, dummy, position_ids)
         cos, sin = cos[0], sin[0]  # [n_future_positions, D_head]
 
         identity = torch.eye(head_dim, device=device, dtype=dtype)

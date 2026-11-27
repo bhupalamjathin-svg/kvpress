@@ -10,7 +10,7 @@ from transformers.models.llama.modeling_llama import rotate_half
 
 from kvpress.presses.base_press import BasePress
 from kvpress.presses.scorer_press import ScorerPress
-from kvpress.utils import compute_n_kept
+from kvpress.utils import compute_n_kept, get_rotary_inv_freq
 
 
 @dataclass
@@ -122,7 +122,7 @@ class KeyRerotationPress(BasePress):
             The rerotated keys tensor of shape
             ``(bsz, num_heads, n_kept, d)``.
         """
-        new_cos, new_sin = KeyRerotationPress._rerotate_cos_sin(keys, module.rotary_emb.inv_freq, indices)
+        new_cos, new_sin = KeyRerotationPress._rerotate_cos_sin(keys, get_rotary_inv_freq(module), indices)
         indices = indices.unsqueeze(-1).expand(-1, -1, -1, module.head_dim)
         keys = keys.gather(2, indices).contiguous()
         return (keys * new_cos) + (rotate_half(keys) * new_sin)
