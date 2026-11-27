@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright (c) 1993-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import inspect
+
 import torch
 from torch import nn
 from transformers import Cache, QuantizedCache
@@ -8,6 +10,38 @@ from transformers.models.gemma3.modeling_gemma3 import Gemma3Attention
 from transformers.models.llama.modeling_llama import rotate_half
 from transformers.models.phi3.modeling_phi3 import Phi3Attention
 from transformers.models.qwen3.modeling_qwen3 import Qwen3Attention
+
+
+def _rotary_layer_type(module: nn.Module) -> str | None:
+    """
+    Return the layer type to pass to ``module.rotary_emb``, or None if it takes none.
+
+    Since transformers 5, Gemma3 uses a single rotary embedding that stores one set of frequencies per
+    layer type ("sliding_attention", "full_attention") and needs the layer type at call time. Other
+    attention modules (e.g. Qwen2, Qwen3) also set ``layer_type``, but their rotary embedding does not
+    accept it.
+    """
+    layer_type = getattr(module, "layer_type", None)
+    if layer_type is None or "layer_type" not in inspect.signature(module.rotary_emb.forward).parameters:
+        return None
+    return layer_type
+
+
+def get_rotary_cos_sin(
+    module: nn.Module, x: torch.Tensor, position_ids: torch.Tensor
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Call ``module.rotary_emb``, passing the module's layer type when the rotary embedding needs it."""
+    layer_type = _rotary_layer_type(module)
+    if layer_type is None:
+        return module.rotary_emb(x, position_ids)
+    return module.rotary_emb(x, position_ids, layer_type=layer_type)
+
+
+def get_rotary_inv_freq(module: nn.Module) -> torch.Tensor:
+    """Return the inverse frequencies of ``module.rotary_emb`` for the module's layer type."""
+    layer_type = _rotary_layer_type(module)
+    name = "inv_freq" if layer_type is None else f"{layer_type}_inv_freq"
+    return getattr(module.rotary_emb, name)
 
 
 def get_prerope_query_states(module: nn.Module, hidden_states: torch.Tensor) -> torch.Tensor:
