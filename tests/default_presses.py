@@ -41,7 +41,8 @@ from kvpress.presses.kvzap_press import KVzapConfig, KVzapModel
 class TestDuoAttentionPress(DuoAttentionPress):
     @staticmethod
     def load_attention_pattern(model):
-        n_layers, n_heads = model.config.num_hidden_layers, model.config.num_key_value_heads
+        config = model.config.get_text_config()
+        n_layers, n_heads = config.num_hidden_layers, config.num_key_value_heads
         return 2, 2, np.random.rand(n_layers, n_heads)
 
 
@@ -49,11 +50,12 @@ class TestKVzapPress(KVzapPress):
     """Test version of KVzapPress that creates a mock model instead of loading from HuggingFace."""
 
     def post_init_from_model(self, model):
+        text_config = model.config.get_text_config()
         config = KVzapConfig(
-            input_dim=model.config.hidden_size,
-            output_dim=model.config.num_key_value_heads,
+            input_dim=text_config.hidden_size,
+            output_dim=text_config.num_key_value_heads,
             hidden_dim=None,  # Use linear model for testing
-            n_modules=model.config.num_hidden_layers,
+            n_modules=text_config.num_hidden_layers,
         )
         self.kvzap_model = KVzapModel(config)
 
@@ -63,13 +65,14 @@ class TestFastKVzipPress(FastKVzipPress):
 
     def post_init_from_model(self, model):
         if self.gates is None:
+            config = model.config.get_text_config()
             dtype = model.config.dtype
-            input_dim = model.config.hidden_size
-            ngroup = model.config.num_attention_heads // model.config.num_key_value_heads
-            nhead = model.config.num_key_value_heads
+            input_dim = config.hidden_size
+            ngroup = config.num_attention_heads // config.num_key_value_heads
+            nhead = config.num_key_value_heads
 
             self.gates = []
-            for idx in range(model.config.num_hidden_layers):
+            for idx in range(config.num_hidden_layers):
                 module = FastKVzipGate(idx, input_dim, nhead, ngroup, dtype).to(model.device)
                 self.gates.append(module)
 
@@ -80,8 +83,9 @@ class TestLUKVPress(LUKVPress):
     def post_init_from_model(self, model):
         self.press.post_init_from_model(model)
         if self._budget_curves is None:
-            n_layers = model.config.num_hidden_layers
-            n_heads = model.config.num_key_value_heads
+            config = model.config.get_text_config()
+            n_layers = config.num_hidden_layers
+            n_heads = config.num_key_value_heads
             prune_ratios = np.arange(1, 100, dtype=np.float32).reshape(99, 1, 1) / 100
             self._budget_curves = np.broadcast_to(prune_ratios, (99, n_layers, n_heads)).copy()
 
